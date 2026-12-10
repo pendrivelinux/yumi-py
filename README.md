@@ -46,6 +46,10 @@ YUMI writes to disks, so it needs administrator (Windows) or root (Linux) rights
 
 Ventoy is downloaded at build time by `fetch_ventoy.py`, so it is not stored in this repository.
 
+## Bug reports and feedback
+
+This repository doesn't take issues or pull requests. For bug reports and feedback, please use the [official page](https://pendrivelinux.com/yumi-multiboot-usb-creator/).
+
 ## Credits and license
 
 YUMI is licensed under the GNU GPL v2 (see `license.txt` and `YUMI-Copying.txt`). It uses the official, unmodified [Ventoy](https://github.com/ventoy/Ventoy) boot engine. Third-party components and their licenses are listed in `THIRD_PARTY_NOTICES.txt`.
