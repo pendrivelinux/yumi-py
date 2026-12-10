@@ -11,9 +11,9 @@ Put many Linux distributions, Windows installers, antivirus and rescue tools on 
 - Add, update and remove ISOs on one drive, singly or several at once
 - Download supported ISOs from inside the app
 - Persistence for supported Linux distributions
-- Install PendriveLinux OS alongside your other tools
+- Install [PendriveLinux OS](https://pendrivelinux.com/os/) alongside your other tools
 - Drive safety: disks with an operating system are hidden, and erasing one requires typing ERASE
-- Works when run from PendriveLinux OS booted from the YUMI drive itself
+- Works when run from [PendriveLinux OS](https://pendrivelinux.com/os/) booted from the YUMI drive itself
 
 ## Repository layout
 
