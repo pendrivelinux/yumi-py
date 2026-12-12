@@ -25,10 +25,10 @@ if not exist "!SCRIPT_DIR!yumi_engine\__init__.py" (
 :: running or the user lacks permission.
 PowerShell -Command "Add-MpPreference -ExclusionPath '%SCRIPT_DIR%' -ErrorAction SilentlyContinue" >nul 2>nul
 
-:: ── Verify Python 3.9 ─────────────────────────────────────────────────────────
-py -3.9 -c "import sys" >nul 2>nul
+:: ── Verify Python 3.12 ─────────────────────────────────────────────────────────
+py -3.12 -c "import sys" >nul 2>nul
 if %errorlevel% neq 0 (
-    echo ERROR: Python 3.9 not found. Install it and try again.
+    echo ERROR: Python 3.12 not found. Install it and try again.
     pause
     exit /b 1
 )
@@ -48,7 +48,7 @@ echo ver = lines[0].split(chr(34^)^)[1] if lines else ''
 echo print(ver^)
 ) > "%VERPY%"
 set "APP_VER="
-for /f "usebackq delims=" %%V in (`py -3.9 "%VERPY%" "%SOURCE%"`) do set "APP_VER=%%V"
+for /f "usebackq delims=" %%V in (`py -3.12 "%VERPY%" "%SOURCE%"`) do set "APP_VER=%%V"
 del "%VERPY%" >nul 2>nul
 if "!APP_VER!"=="" (
     echo ERROR: could not read APP_VERSION from %SOURCE%
@@ -75,10 +75,10 @@ set "OUTPUT_EXE=yumi_py-!APP_VER!.exe"
 :: Customize Ventoy Boot Menu). It's imported in a guarded try/except in
 :: yumi_gui.py so a build missing it still runs - the picker just disables
 :: itself - but ship it so the feature actually works in packaged builds.
-py -3.9 -m pip install --quiet --upgrade nuitka ordered-set zstandard certifi pillow >nul 2>nul
+py -3.12 -m pip install --quiet --upgrade nuitka ordered-set zstandard certifi pillow >nul 2>nul
 :: websockify + segno in one pip call (each pip call is a network round trip
 :: on every build). zstandard is already installed by the line above.
-py -3.9 -m pip install --quiet --upgrade --no-deps websockify segno >nul 2>nul
+py -3.12 -m pip install --quiet --upgrade --no-deps websockify segno >nul 2>nul
 :: --no-deps matters here: plain "pip install websockify" also pulls in
 :: numpy, cryptography, redis, requests, cffi, etc. as declared
 :: dependencies, even though yumi_lan_share.py never uses any of them
@@ -91,7 +91,7 @@ py -3.9 -m pip install --quiet --upgrade --no-deps websockify segno >nul 2>nul
 :: Windows "Install OS Image" feature.
 
 :: ── Check tkinter ─────────────────────────────────────────────────────────────
-py -3.9 -c "import tkinter" >nul 2>nul
+py -3.12 -c "import tkinter" >nul 2>nul
 if %errorlevel% neq 0 (
     echo ERROR: tkinter missing from this Python installation.
     pause
@@ -213,7 +213,7 @@ if not exist "%SCRIPT_DIR%fetch_ventoy.py" (
     pause
     exit /b 1
 )
-py -3.9 "%SCRIPT_DIR%fetch_ventoy.py" --windows --root "%SCRIPT_DIR%."
+py -3.12 "%SCRIPT_DIR%fetch_ventoy.py" --windows --root "%SCRIPT_DIR%."
 if errorlevel 1 (
     echo ERROR: no usable Ventoy Windows zip - see messages above.
     pause
@@ -254,7 +254,7 @@ if defined ICON_FLAG (
 
 :: --lto=no: link-time optimization of a module the size of yumi_gui.py
 :: takes a long time for no difference you'd notice in a GUI app.
-py -3.9 -m nuitka ^
+py -3.12 -m nuitka ^
     --onefile ^
     --lto=no ^
     --enable-plugin=tk-inter ^
