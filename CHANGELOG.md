@@ -1,5 +1,11 @@
 # YUMI Py changelog
 
+## 1.1.18
+- Windows-on-VHD: official Windows 10 and 11 ISOs and customized Windows builds now install from one "Windows 10 and 11 from VHD" entry. When an ISO has several editions, YUMI uses Pro.
+- The first start finishes setting up Windows and restarts once. Pick the VHD again from the YUMI menu and it opens at the desktop, signed in to a local Admin account.
+- The VHD is set up to run from USB and stay small: portable mode, no hibernation, a fixed-size page file, no recovery image, and compressed Windows files.
+- DISM's progress shows on the progress bar instead of filling the log.
+
 ## 1.1.17
 - Windows-on-VHD: the ISO is mounted by Windows itself (no unpacking to a temp folder), and DISM applies the image straight from it: faster, and needs much less free space. A .zip holding the ISO still works; for a .7z or .rar, extract the .iso first. Needs Windows 8 or later.
 - Debian-style persistence gets the same size slider as Ubuntu (it was fixed at 8, 16 or 32 GB), and is created at exactly the size you pick on Windows too, using mke2fs from e2fsprogs 1.47.4.

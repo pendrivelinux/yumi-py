@@ -654,11 +654,7 @@
       "type": "unsupported",
       "reason": "no_source"
     },
-    "Phoenix LiteOS": {
-      "type": "unsupported",
-      "reason": "landing_page_only"
-    },
-    "Windows X-Lite": {
+    "Windows 10 and 11 from VHD": {
       "type": "unsupported",
       "reason": "landing_page_only"
     },

@@ -46,7 +46,7 @@ from yumi_engine.testboot import *  # noqa: F401,F403
 # Bump APP_VERSION on each release. UPDATE_CHECK_URL should point to a plain
 # text file containing just the latest version string (mirrors the
 # yumiversion.txt pattern used by YUMI.nsi's own "Checker" function).
-APP_VERSION         = "1.1.17"
+APP_VERSION         = "1.1.18"
 UPDATE_CHECK_URL    = "https://yumiusb.com/downloads/yumipyversion.txt"
 UPDATE_DOWNLOAD_URL = "https://yumiusb.com/yumi_py/#download-yumi"
 # Quiet check at startup: says nothing unless a newer version is out, and asks

@@ -42,6 +42,23 @@
             </RunSynchronous>	  
     </component>
   </settings>
+  <settings pass="specialize">
+    <!-- Stock (generalized) images only - X-Lite comes specialized and skips this pass.
+         Booted through Ventoy, Windows setup can't update boot entries after the
+         specialize pass ("Windows could not update the computer's boot configuration"):
+         there's no system partition, Ventoy brings its own boot files. This runs after
+         the specialize work is done and before that step: it marks setup complete and
+         restarts straight away (waiting so setup never gets to the step), and after the
+         restart Windows carries on to the desktop. -->
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="NonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Path>cmd /c reg add HKLM\SYSTEM\Setup\Status\ChildCompletion /v setup.exe /t REG_DWORD /d 3 /f &amp;&amp; shutdown /r /t 0 /f &amp;&amp; ping -n 120 127.0.0.1</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
+  </settings>
   <settings pass="oobeSystem">
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="NonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
       <UserAccounts>
@@ -58,6 +75,9 @@
       </UserAccounts>
       <OOBE>
         <HideEULAPage>true</HideEULAPage>
+        <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideLocalAccountScreen>true</HideLocalAccountScreen>
         <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
         <ProtectYourPC>3</ProtectYourPC>
         <SkipMachineOOBE>true</SkipMachineOOBE>

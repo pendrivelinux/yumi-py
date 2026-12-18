@@ -115,8 +115,8 @@
       "title": "--- Windows PE ---"
     },
     {
-      "id": "Run Phoenix LiteOS X-Lite builds from VHD",
-      "title": "--- Run Phoenix LiteOS X-Lite builds from VHD ---"
+      "id": "Run Windows from VHD",
+      "title": "--- Run Windows from VHD ---"
     },
     {
       "id": "Unlisted Bootable ISO/IMG files",
@@ -1544,26 +1544,15 @@
       "description": "Boot a custom Windows PE environment for system maintenance and recovery."
     },
     {
-      "name": "Phoenix LiteOS",
-      "pattern": "*Phoenix*.iso;*Phoenix*.zip",
-      "dl": "https://windowsxlite.com/downloads/",
+      "name": "Windows 10 and 11 from VHD",
+      "pattern": "*.iso;*.zip;*X-Lite*.iso;*X-Lite*.zip;*Phoenix*.iso;*Phoenix*.zip",
+      "dl": "https://www.microsoft.com/en-us/software-download/windows11",
       "persist": "casper",
       "cat": "Windows-On-VHD",
-      "hp": "https://windowsxlite.com/",
-      "official": "Phoenix LiteOS",
-      "section": "Run Phoenix LiteOS X-Lite builds from VHD",
-      "description": "Lightweight Windows-based OS in VHD format \u2014 stripped down for fast boot and low resource use."
-    },
-    {
-      "name": "Windows X-Lite",
-      "pattern": "*X-Lite*.iso;*X-Lite*.zip",
-      "dl": "https://windowsxlite.com/downloads/",
-      "persist": "casper",
-      "cat": "Windows-On-VHD",
-      "hp": "https://windowsxlite.com/",
-      "official": "X-Lite",
-      "section": "Run Phoenix LiteOS X-Lite builds from VHD",
-      "description": "Debloated Windows build in VHD format \u2014 minimal Windows installation optimized for performance."
+      "hp": "https://www.microsoft.com",
+      "official": "Windows",
+      "section": "Run Windows from VHD",
+      "description": "Run full Windows 10 or 11 from a VHD on the USB drive, from Microsoft's own ISO (Pro edition when the ISO has one) or a custom Windows build you already have. The first start finishes setting up Windows and restarts once: choose the VHD from the YUMI menu again after the restart. Windows needs a valid license to activate."
     },
     {
       "name": "Try an Unlisted ISO/IMG",

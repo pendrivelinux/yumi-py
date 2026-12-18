@@ -4,6 +4,8 @@ Split out of yumi_gui.py (1.1.16) so the build compiles several
 smaller modules in parallel. Code is unchanged; yumi_gui re-exports every
 name, so yumi_gui.<name> still works.
 """
+import stat
+
 from .errlog import ignored
 from .core import (  # noqa: F401
     BASE_DIR,
@@ -213,6 +215,197 @@ def _find_install_image(root: Path) -> Optional[Path]:
                                      rank[p.name.lower()], len(p.relative_to(root).parts)))
 
 
+_DISM_PROGRESS_RE = re.compile(r"^\s*\[[ =]*(\d+(?:\.\d+)?)%[ =]*\]\s*$")
+_PRO_RE      = re.compile(r"\bPro\b", re.IGNORECASE)
+_NOT_PRO_RE  = re.compile(r"\bN\b|Education|Workstation|Single Language", re.IGNORECASE)
+
+
+def _pick_image_index(image_info: str) -> Tuple[int, str]:
+    """Which index of a Windows image to apply, from `dism /Get-ImageInfo` output.
+    One index: that one (custom builds such as Phoenix LiteOS). Several: the first
+    "Pro" edition that isn't N, Education, Workstations or Single Language - a
+    Microsoft ISO lists Home first - so X-Lite's "... Pro v2 [Defender Off]" stays
+    index 1. No Pro edition: index 1. Returns (index, its name or "")."""
+    images: List[Tuple[int, str]] = []
+    idx: Optional[int] = None
+    for line in image_info.splitlines():
+        key, _, val = line.partition(":")
+        key, val = key.strip().lower(), val.strip()
+        if key == "index" and val.isdigit():
+            idx = int(val)
+        elif key == "name" and idx is not None:
+            images.append((idx, val))
+            idx = None
+    if not images:
+        return 1, ""
+    if len(images) == 1:
+        return images[0]
+    for i, name in images:
+        if _PRO_RE.search(name) and not _NOT_PRO_RE.search(name):
+            return i, name
+    return next(((i, n) for i, n in images if i == 1), images[0])
+
+
+def _reg(args: List[str]) -> "subprocess.CompletedProcess":
+    return _run(["reg"] + args, capture_output=True, text=True)
+
+
+# One <imaging> block per component in Sysprep\ActionFiles\Specialize.xml; the BCD step
+# is the Microsoft-Windows-Sysprep-SpBcd component (listed for amd64 and wow64).
+_SPBCD_RE = re.compile(
+    r'<imaging\b[^>]*>(?:(?!</imaging>).)*?name="Microsoft-Windows-Sysprep-SpBcd"'
+    r'(?:(?!</imaging>).)*?</imaging>',
+    re.IGNORECASE | re.DOTALL)
+
+
+def _image_is_generalized(win: Path) -> bool:
+    """True for an image whose first start runs Windows setup's specialize pass, such as
+    a Microsoft ISO's (Windows\\Setup\\State\\State.ini says IMAGE_STATE_GENERALIZE...).
+    Windows X-Lite comes already specialized."""
+    try:
+        state = (win / "Setup" / "State" / "State.ini").read_text(errors="ignore")
+    except OSError:
+        return False
+    return "IMAGE_STATE_GENERALIZE" in state.upper()
+
+
+def _skip_specialize_bcd(win: Path, log) -> None:
+    """A generalized (stock) image runs the specialize pass on its first boot, and one
+    of its steps, spbcd.dll's Sysprep_Online_Specialize_Bcd, opens the BCD store on the
+    PC's system partition. Booted through Ventoy's ventoy_vhdboot.img there isn't one,
+    so it fails with 0xC0000451 and setup stops with "Windows setup could not configure
+    Windows to run on this computer's hardware". That BCD is Ventoy's, so there's
+    nothing for the step to do: remove its component from
+    Sysprep\\ActionFiles\\Specialize.xml.
+    Images that are already specialized (Windows X-Lite) don't run the pass and are left
+    alone."""
+    if not _image_is_generalized(win):
+        return
+    xml = win / "System32" / "Sysprep" / "ActionFiles" / "Specialize.xml"
+    if not xml.is_file():
+        log(f"{xml.name} not found - first-boot setup may stop on this PC.", "warn")
+        return
+    raw = xml.read_bytes()
+    if raw.startswith(b"\xff\xfe"):
+        enc, bom = "utf-16-le", b"\xff\xfe"
+    elif raw.startswith(b"\xef\xbb\xbf"):
+        enc, bom = "utf-8", b"\xef\xbb\xbf"
+    else:
+        enc, bom = "utf-8", b""
+    try:
+        text = raw[len(bom):].decode(enc)
+    except UnicodeDecodeError as e:
+        log(f"Could not read {xml.name}: {e}", "warn")
+        return
+    new, n = _SPBCD_RE.subn("", text)
+    if not n:
+        log(f"{xml.name} has no BCD step to skip.")
+        return
+    # System files in the image belong to TrustedInstaller; take them over to write,
+    # then give them back. S-1-5-32-544 = Administrators, in any Windows language.
+    p = str(xml)
+    _run(["takeown", "/f", p, "/a"], capture_output=True, text=True)
+    _run(["icacls", p, "/grant", "*S-1-5-32-544:F"], capture_output=True, text=True)
+    try:
+        xml.write_bytes(bom + new.encode(enc))
+        log("Skipped the BCD step of first-boot setup (Ventoy provides the boot files).")
+    except OSError as e:
+        log(f"Could not change {xml.name}: {e} - first-boot setup may stop on this PC.",
+            "warn")
+    finally:
+        _run(["icacls", p, "/grant:r", "*S-1-5-32-544:RX"], capture_output=True, text=True)
+        _run(["icacls", p, "/setowner", "NT SERVICE\\TrustedInstaller"],
+             capture_output=True, text=True)
+
+
+def _prepare_vhd_windows(root: Path, log) -> None:
+    """Set up a freshly applied Windows image (root is the VHD volume, such as B:\\)
+    to run from a VHDX on a USB drive, the way the Windows X-Lite image comes set up.
+    A stock Microsoft image needs all of it; X-Lite already has most, so files the
+    image ships with (its own unattend.xml, SetupComplete.cmd) are left alone.
+      - Offline SYSTEM hive: PortableOperatingSystem=1 (Windows To Go mode, for a
+        drive that moves between PCs), hibernation off and a fixed 16 MB - 4 GB page
+        file (so a dynamic VHDX doesn't grow by gigabytes), SysMain off.
+      - Deletes Windows\\System32\\Recovery\\Winre.wim (several hundred MB; there's no
+        recovery partition to put it on).
+      - Copies YUMI's unattend.xml to Windows\\Panther\\ and a first-run
+        SetupComplete.cmd to Windows\\Setup\\Scripts\\, unless the image has its own.
+    Best effort: anything that fails is logged as a warning and the install goes on."""
+    win  = root / "Windows"
+    src  = BASE_DIR / "YUMI4Windows"
+
+    # ── Offline registry ─────────────────────────────────────────────────────
+    hive = win / "System32" / "config" / "SYSTEM"
+    key  = r"HKLM\YUMI_VHD_SYSTEM"
+    _reg(["unload", key])                       # left loaded by an interrupted run
+    r = _reg(["load", key, str(hive)])
+    if r.returncode != 0:
+        log(f"Could not open the image's registry ({' '.join((r.stderr or r.stdout).split())}); "
+            f"skipping the USB settings.", "warn")
+    else:
+        try:
+            cur = 1
+            rq = _reg(["query", key + r"\Select", "/v", "Current"])
+            m = re.search(r"0x([0-9a-f]+)", rq.stdout or "", re.IGNORECASE)
+            if m:
+                cur = int(m.group(1), 16) or 1
+            cs = key + rf"\ControlSet{cur:03d}"
+            values = [
+                (cs + r"\Control", "PortableOperatingSystem", "REG_DWORD", "1"),
+                (cs + r"\Control\Power", "HibernateEnabled", "REG_DWORD", "0"),
+                (cs + r"\Control\Power", "HibernateEnabledDefault", "REG_DWORD", "0"),
+                (cs + r"\Control\Session Manager\Memory Management", "PagingFiles",
+                 "REG_MULTI_SZ", r"c:\pagefile.sys 16 4096"),
+            ]
+            # Only change a service that exists - an empty Services key would be junk.
+            if _reg(["query", cs + r"\Services\SysMain", "/v", "Start"]).returncode == 0:
+                values.append((cs + r"\Services\SysMain", "Start", "REG_DWORD", "4"))
+            bad = [n for k, n, t, v in values
+                   if _reg(["add", k, "/v", n, "/t", t, "/d", v, "/f"]).returncode != 0]
+            if bad:
+                log(f"Could not set {', '.join(bad)} in the image's registry.", "warn")
+            else:
+                log("Set the image up to run from USB (portable mode, no hibernation, "
+                    "fixed page file).")
+        finally:
+            for _ in range(10):
+                if _reg(["unload", key]).returncode == 0:
+                    break
+                time.sleep(0.5)
+            else:
+                log(f"Could not unload {key}; restart Windows before using this VHD again.",
+                    "warn")
+
+    # ── Skip the BCD step of first-boot setup (generalized images only) ──────
+    _skip_specialize_bcd(win, log)
+
+    # ── Recovery image ───────────────────────────────────────────────────────
+    winre = win / "System32" / "Recovery" / "Winre.wim"
+    if winre.is_file():
+        try:
+            mb = winre.stat().st_size // (1024 * 1024)
+            os.chmod(winre, stat.S_IWRITE)
+            winre.unlink()
+            log(f"Removed the recovery image (Winre.wim, {mb} MB).")
+        except OSError as e:
+            log(f"Could not remove Winre.wim: {e}", "warn")
+
+    # ── First-boot files, unless the image brings its own ────────────────────
+    for name, dest in (("AutoUnattend.xml", win / "Panther" / "unattend.xml"),
+                       ("SetupComplete.cmd", win / "Setup" / "Scripts" / "SetupComplete.cmd")):
+        if dest.exists():
+            log(f"The image has its own {dest.relative_to(root)} - kept.")
+            continue
+        if not (src / name).is_file():
+            continue
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src / name, dest)
+            log(f"Added {dest.relative_to(root)}.")
+        except OSError as e:
+            log(f"Could not add {dest.relative_to(root)}: {e}", "warn")
+
+
 def _inner_isos(root: Path) -> List[Path]:
     """ISO files inside a mounted ISO, largest first - some custom Windows builds ship
     as an image holding another ISO."""
@@ -306,14 +499,17 @@ def _extract_from_zip(zip_path: Path, dest: Path, q: queue.Queue, log) -> Option
 
 def run_vhd_install(body: dict, q: queue.Queue):
     """
-    Install a Windows-On-VHD distro (Phoenix LiteOS / Windows X-Lite).
+    Install a Windows-On-VHD distro (Windows X-Lite, Phoenix LiteOS, or a stock
+    Windows 10/11 ISO from Microsoft).
     Matches NSIS InstallDistro.nsh VHD path:
       1. Ensure ventoy_vhdboot.img is on the drive
       2. Create .vhdx via diskpart, attach, format NTFS, find drive letter
       3. Mount the ISO read-only (Windows' own Mount-DiskImage). A .zip holding the
          ISO is read with Python first; .7z / .rar aren't supported (extract the ISO).
-      4. Apply install.wim/.esd/.swm straight from the mounted ISO via DISM
-      5. Copy AutoUnattend.xml to VHD root
+      4. Apply install.wim/.esd/.swm straight from the mounted ISO via DISM (the only
+         index of a custom build, or the Pro edition of a Microsoft ISO)
+      5. Set the image up for USB (_prepare_vhd_windows) and copy AutoUnattend.xml
+         to the VHD root
       6. Detach VHD, copy .vhdx to drive, update Installed.txt, clean up
     Windows-only (Windows 8 and later) - diskpart, Mount-DiskImage and DISM require it.
     """
@@ -558,27 +754,33 @@ def run_vhd_install(body: dict, q: queue.Queue):
             for line in ri.stdout.splitlines():
                 if any(k in line for k in ("Index", "Name", "Description", "Size")):
                     log(f"  {line.strip()}")
+            # A Microsoft ISO lists Home first; take Pro. A one-edition image: its only index.
+            index, index_name = _pick_image_index(ri.stdout or "")
 
-            log(f"Applying {img_file.name} index 1 to {vhd_letter}:\\ via DISM ...")
+            log(f"Applying {img_file.name} index {index}"
+                + (f" ({index_name})" if index_name else "")
+                + f" to {vhd_letter}:\\ via DISM ...")
             log("This may take several minutes ...")
             rw = _popen(
                 [str(dism), "/Apply-Image",
-                 f"/ImageFile:{img_file}", "/index:1",
+                 f"/ImageFile:{img_file}", f"/index:{index}",
                  f"/ApplyDir:{vhd_letter}:\\"]
                 + ([f"/SWMFile:{swm_pattern}"] if swm_pattern else []),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
             for line in rw.stdout:
                 line = line.rstrip()
-                if line:
+                if not line:
+                    continue
+                # DISM's bar ("[=====    10.0%     ]") goes to the progress bar only,
+                # not a hundred lines into the log.
+                m = _DISM_PROGRESS_RE.search(line)
+                if m:
+                    pct = min(int(float(m.group(1))), 100)
+                    q.put({"type": "progress", "pct": pct,
+                           "label": f"Applying image ... {pct}%"})
+                else:
                     log(line)
-                    if line.strip().endswith("%"):
-                        try:
-                            pct = int(line.strip().rstrip("%").split()[-1])
-                            q.put({"type": "progress", "pct": pct,
-                                   "label": f"Applying image ... {pct}%"})
-                        except ValueError:
-                            pass
             rw.wait()
             if rw.returncode != 0:
                 log(f"DISM apply failed (exit {rw.returncode}).", "error")
@@ -594,6 +796,9 @@ def run_vhd_install(body: dict, q: queue.Queue):
             return
 
         log("Image applied successfully.", "success")
+
+        # ── Step 6: Set the image up to run from USB (stock Windows needs this) ──
+        _prepare_vhd_windows(vhd_drive, log)
 
         # ── Step 7: Copy AutoUnattend.xml to VHD root ─────────────────────────
         if unattend_src.exists():
@@ -661,6 +866,10 @@ def run_vhd_install(body: dict, q: queue.Queue):
             _dismount_iso(iso)
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    # Stock images restart once during setup (see AutoUnattend.xml); X-Lite's own
+    # SetupComplete.cmd restarts too.
+    log(f"First start: Windows finishes setting up and restarts once. After the restart, "
+        f"choose {vhdx_name} from the YUMI menu again.", "warn")
     log("Done.", "success")
     q.put({"type": "done", "rc": 0})
 
