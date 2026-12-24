@@ -1,8 +1,12 @@
 # YUMI Py (Your Universal Multiboot Installer)
 
-**YUMI** is a free, open-source multiboot USB creator. Put many Linux distributions, Windows installers, antivirus and rescue tools on one USB drive, then pick what to boot from a single menu (UEFI and BIOS). YUMI Py is the cross-platform version: one Python codebase that runs natively on Windows and Linux.
+**YUMI** is a free, open-source multiboot USB creator that lets you put multiple operating systems and tools on one bootable USB drive. Add Linux distributions, Windows installers, antivirus utilities and recovery tools, then choose what to boot from a single menu supporting both UEFI and BIOS systems.
 
-**Download and user guide: [yumiusb.com/yumi_py](https://yumiusb.com/yumi_py/)**
+**YUMI Py** is the cross-platform edition, built with Python to run natively on Windows and Linux. It lets you add, update, remove and manage multiple ISO files on the same USB drive, with tools for downloading, testing and maintaining your multiboot setup.
+
+Developed by **[PendriveLinux](https://pendrivelinux.com/)**, YUMI is part of a family of bootable USB tools. Visit the [PendriveLinux YUMI project page](https://pendrivelinux.com/yumi-multiboot-usb-creator/) for project background and related tools.
+
+**Download YUMI Py and read the user guide: [yumiusb.com/yumi_py](https://yumiusb.com/yumi_py/)**
 
 <img src="https://yumiusb.com/wp-content/uploads/YUMI-Python.webp" alt="YUMI Py main window with a USB drive selected and the Create, Add Multiple, Auto Download, Installed and Drive Tools tabs" width="560">
 
